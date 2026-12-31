@@ -1,0 +1,19 @@
+{
+  "name": "ff",
+  "version": "1.0.0",
+  "description": "1. Create an account at fal.ai, add credit and make an API key. 2. Run on a computer (Node 18+):    npm install    FAL_KEY=your_key ACCESS_CODE=a-long-password npm start    Open http://localhost:3000 3. For phones: put this folder on GitHub and deploy it on a Node host such as Render    (build: npm install, start: npm start). Add FAL_KEY and ACCESS_CODE as    environment variables. The camera needs the https address the host gives you. Never put the key in public/index.html. Photos are sent to fal.ai to make videos.",
+  "main": "server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@gradio/client": "^2.9.0",
+    "@supabase/supabase-js": "^2.121.0",
+    "express": "^4.21.2",
+    "ffmpeg-static": "^5.3.0"
+  }
+}

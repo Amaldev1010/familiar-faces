@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Familiar Faces</title>
+<meta name="claude:search" content="A phone app for adults to record a relative from the front and both sides, prepare AI video prompts, keep approved clips, and play a Who is this? face recognition game.">
+<style>
+:root{--bg:#f3f7fb;--card:#fff;--ink:#17324d;--soft:#566b80;--a:#1f6f8b;--on:#fff;--sun:#ffd166;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1c2a;--card:#182a3d;--ink:#eaf2fa;--soft:#a8bccf;--a:#7cc7df;--on:#0f1c2a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1c2a;--card:#182a3d;--ink:#eaf2fa;--soft:#a8bccf;--a:#7cc7df;--on:#0f1c2a;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:16px}h1{font-size:1.6rem;margin:0 0 8px}h2{font-size:1.2rem}
+nav{display:flex;gap:8px;margin-bottom:16px}nav button{flex:1}
+button,.btn{font:inherit;font-weight:600;background:var(--a);color:var(--on);border:0;border-radius:12px;padding:12px;min-height:48px;cursor:pointer;display:block;text-align:center;width:100%;margin:6px 0}
+button.alt{background:transparent;color:var(--a);border:2px solid var(--a)}
+input,select,textarea{font:inherit;width:100%;padding:11px;margin:4px 0 10px;border-radius:10px;border:1px solid var(--soft);background:var(--card);color:var(--ink)}
+input[type=checkbox]{width:auto}section{background:var(--card);border-radius:16px;padding:14px;margin:12px 0}
+video,img{max-width:100%;border-radius:12px}#live{transform:scaleX(-1);width:100%}
+.shots{display:flex;gap:6px}.shots img{width:32%;aspect-ratio:3/4;object-fit:cover}
+#cue{background:var(--sun);color:#17324d;border-radius:12px;padding:12px;font-weight:700;text-align:center}
+a.btn{text-decoration:none}[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Familiar Faces</h1>
+<nav><button id="nPeople">Family</button><button id="nAdd" class="alt">Add person</button><button id="nPlay" class="alt">Play</button></nav>
+<p id="msg" role="status"></p>
+<div id="view"></div>
+</main>
+<script>
+if(!localStorage.adult){if(confirm('This app is for adults only. Are you 18 or older?'))localStorage.adult=1;else{document.body.textContent='This app is for adults only.';throw 0}}
+const $=s=>document.querySelector(s),view=$('#view'),say=t=>$('#msg').textContent=t;
+const POSES=['Look straight at the camera and smile','Slowly turn your head to the left and hold','Slowly turn your head to the right and hold'];
+const ACTIONS=['smiling and waving','talking warmly to the camera','slowly turning their head','cooking in a kitchen','walking in a park'];
+let db,mem=[],stream,run=0;
+const open=new Promise(ok=>{try{const r=indexedDB.open('faces',1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});r.onsuccess=()=>ok(db=r.result);r.onerror=()=>ok()}catch(e){ok()}});
+const tx=(m,f)=>new Promise((ok,no)=>{const t=db.transaction('p',m),r=f(t.objectStore('p'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)});
+async function all(){await open;return db?tx('readonly',s=>s.getAll()):mem}
+async function save(p){await open;try{if(db)await tx('readwrite',s=>s.put(p));else{mem=mem.filter(x=>x.id!==p.id).concat(p);say('Storage is blocked. This will be lost when you close the page.')}}catch(e){say('Could not save. Your phone may be out of space.')}}
+function stop(){run++;stream&&stream.getTracks().forEach(t=>t.stop());stream=null}
+function tab(id){stop();say('');for(const b of document.querySelectorAll('nav button'))b.className=b.id===id?'':'alt';view.replaceChildren()}
+function el(tag,props={},parent=view){const e=Object.assign(document.createElement(tag),props);parent.append(e);return e}
+const button=(t,f,par,c='')=>el('button',{textContent:t,onclick:f,className:c},par);
+const url=b=>URL.createObjectURL(b);
+
+async function cloud(path='',o={}){const code=sessionStorage.code||prompt('Access code')||'';
+ const r=await fetch('/api/cloud'+path,{...o,headers:{...o.headers,'x-code':code}});
+ if(!r.ok){if(r.status===401)delete sessionStorage.code;throw Error((await r.json().catch(()=>({}))).error||'Cloud request failed')}
+ sessionStorage.code=code;return r.json()}
+async function cloudList(){tab('nPeople');el('h2',{textContent:'Cloud videos'});
+ try{const list=await cloud();if(!list.length)el('p',{textContent:'No cloud videos yet.'});
+  list.forEach(f=>{const s=el('section');el('p',{textContent:f.name},s);el('video',{src:f.url,controls:true,playsInline:true},s);
+   button('Delete from cloud',async()=>{if(confirm('Delete this video from the cloud?'))try{await cloud('/'+encodeURIComponent(f.name),{method:'DELETE'});cloudList()}catch(e){say(e.message)}},s,'alt')})
+ }catch(e){say(e.message)}}
+async function people(){tab('nPeople');const list=await all();button('Cloud videos',cloudList,view,'alt');
+ if(!list.length){el('p',{textContent:'No one here yet. Add a family member to begin.'});button('Add person',add);return}
+ for(const p of list){const s=el('section');el('h2',{textContent:p.name+', '+p.rel},s);
+  const row=el('div',{className:'shots'},s);p.shots.forEach(src=>el('img',{src,alt:p.name},row));
+  button('Open',()=>person(p),s)}}
+
+function add(){tab('nAdd');
+ view.innerHTML='<label>Name<input id="nm"></label><label>Who are they to you?<input id="rl" placeholder="Grandma"></label><p><label><input type="checkbox" id="ok"> This person agrees to be recorded and used in videos.</label></p>';
+ button('Continue',()=>{const name=$('#nm').value.trim(),rel=$('#rl').value.trim();
+  if(!name||!rel||!$('#ok').checked)return say('Fill in both boxes and tick the consent box.');
+  capture({id:Date.now(),name,rel,shots:[],clips:[],right:0,tries:0})})}
+
+function frame(src,w,h){const c=document.createElement('canvas'),k=Math.min(1,720/Math.max(w,h));c.width=w*k;c.height=h*k;c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.85)}
+
+function capture(p){tab('nAdd');
+ const cue=el('div',{id:'cue',textContent:'Find good light. Only one face in view.'});
+ const v=el('video',{id:'live',muted:true,playsInline:true,autoplay:true,hidden:true});
+ const go=button('Start camera and record',async()=>{
+  go.disabled=true;const me=run;
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});if(me!==run)return s.getTracks().forEach(t=>t.stop());stream=s}
+  catch(e){go.hidden=true;say('The live camera is unavailable here. Use the photo buttons below, or open this page in Chrome or Safari.');return}
+  v.srcObject=stream;v.hidden=false;go.hidden=true;fall.hidden=true;await v.play().catch(()=>{});
+  let rec,parts=[];try{rec=new MediaRecorder(stream);rec.ondataavailable=e=>parts.push(e.data);rec.start()}catch(e){rec=null}
+  p.shots=[];
+  for(const pose of POSES){for(let n=5;n>0;n--){if(me!==run)return;cue.textContent=pose+' ('+n+')';await new Promise(r=>setTimeout(r,1000))}
+   if(me!==run)return;p.shots.push(frame(v,v.videoWidth,v.videoHeight))}
+  if(rec){await new Promise(r=>{rec.onstop=r;rec.stop()});p.video=new Blob(parts,{type:rec.mimeType})}
+  review(p)});
+ const fall=el('section');el('h2',{textContent:'Or take three photos'},fall);
+ const got=[];
+ POSES.forEach((pose,i)=>{const l=el('label',{textContent:pose},fall);
+  el('input',{type:'file',accept:'image/*',onchange:async e=>{const f=e.target.files[0];if(!f)return;
+   try{const b=await createImageBitmap(f);got[i]=frame(b,b.width,b.height)}catch(x){return say('That photo could not be read. Try another.')}
+   if(got.filter(Boolean).length===3){p.shots=got;delete p.video;review(p)}}},l)})}
+
+function review(p){tab('nAdd');el('h2',{textContent:'Are all three clear?'});
+ const row=el('div',{className:'shots'});p.shots.forEach(src=>el('img',{src,alt:'Captured pose'},row));
+ button('Save person',async()=>{await save(p);person(p)});
+ button('Retake',()=>capture(p),view,'alt')}
+
+function person(p){tab('nPeople');el('h2',{textContent:p.name+', '+p.rel});
+ if(p.video){el('p',{textContent:'Real recording'});el('video',{src:url(p.video),controls:true,playsInline:true})}
+ const m=el('section');el('h2',{textContent:'Create a video'},m);
+ const sel=el('select',{ariaLabel:'Action'},m);ACTIONS.forEach(a=>el('option',{textContent:a},sel));
+ const own=el('input',{maxLength:100,placeholder:'Or describe an action',ariaLabel:'Your own action'},m);
+ const code=el('input',{type:'password',placeholder:'Access code',ariaLabel:'Access code',value:sessionStorage.code||''},m);
+ const out=el('div',{},m);
+ const go=button('Create video',async()=>{
+  go.disabled=true;sessionStorage.code=code.value;out.replaceChildren();
+  const api=async(u,o={})=>{const r=await fetch(u,{...o,headers:{'content-type':'application/json','x-code':code.value}});if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Request failed');return r};
+  try{const {id}=await(await api('/api/generate',{method:'POST',body:JSON.stringify({shots:p.shots,action:own.value.trim()||sel.value})})).json();
+   let r;for(let i=0;i<180;i++){out.textContent='Creating the video. This takes a few minutes, so keep this screen open.';await new Promise(k=>setTimeout(k,5000));r=await api('/api/result/'+id);if(r.status===200)break}
+   if(r.status!==200)throw Error('This is taking too long. Try again later.');
+   const clip=await r.blob();out.replaceChildren();
+   el('p',{textContent:'Does the face look exactly like '+p.name+'?'},out);el('video',{src:url(clip),controls:true,playsInline:true},out);
+   button('Yes, save it',async()=>{p.clips.push(clip);await navigator.storage?.persist?.();await save(p);person(p)},out);
+   button('No, discard it',()=>out.replaceChildren(),out,'alt');
+  }catch(e){out.textContent=e.message}
+  go.disabled=false},m);
+ el('p',{textContent:'Or add a clip you made with another tool. Check the face first.'},m);
+ el('input',{type:'file',accept:'video/*',ariaLabel:'Add a video',onchange:async e=>{const f=e.target.files[0];if(f){p.clips.push(f);await save(p);person(p)}}},m);
+ const copy=button('Copy video prompt',()=>{const t='A 5-second realistic video of the person in the reference photos '+(own.value.trim()||sel.value)+'. Keep the face exactly the same.';navigator.clipboard?.writeText(t).then(()=>say('Prompt copied'),()=>say(t))},m,'alt');
+ const refs=el('div',{className:'shots'},m);p.shots.forEach(src=>el('img',{src,alt:'Press and hold to save'},refs));
+ p.clips.forEach((c,i)=>{el('p',{textContent:'Pretend video (made by AI)'},m);el('video',{src:url(c),controls:true,playsInline:true},m);el('a',{href:url(c),download:p.name+'.mp4',textContent:'Download video',className:'btn'},m);
+  button('Back up to cloud',async()=>{if(!confirm('Upload this video of '+p.name+' to your cloud storage?'))return;say('Uploading');
+   try{await cloud('?name='+encodeURIComponent(p.name),{method:'POST',headers:{'content-type':c.type||'video/mp4'},body:c});say('Backed up to cloud.')}catch(e){say(e.message)}},m,'alt');
+  button('Remove this clip',async()=>{p.clips.splice(i,1);await save(p);person(p)},m,'alt')});
+ let sure=false;const d=button('Delete '+p.name,async()=>{if(!sure){sure=true;d.textContent='Tap again to delete everything';return}
+  if(db)await tx('readwrite',s=>s.delete(p.id));else mem=mem.filter(x=>x.id!==p.id);people()},view,'alt')}
+
+async function play(last){tab('nPlay');const list=await all();
+ if(list.length<2){el('p',{textContent:'Add at least two people to play.'});return}
+ const pool=list.filter(x=>x.id!==last),p=pool[Math.random()*pool.length|0];
+ el('h2',{textContent:'Who is this?'});el('img',{src:p.shots[Math.random()*3|0],alt:'A family member'});
+ let first=true,done=false;
+ list.sort(()=>Math.random()-.5).slice(0,4).filter(x=>x.id!==p.id).slice(0,3).concat(p).sort(()=>Math.random()-.5).forEach(o=>button(o.rel+' ('+o.name+')',async()=>{
+  if(done)return;const ok=o.id===p.id;if(first){first=false;p.tries++;if(ok)p.right++;await save(p)}
+  if(!ok)return say('Let’s try another one.');
+  done=true;say('Yes, this is '+p.name+'! First-try score for '+p.name+': '+p.right+' of '+p.tries);button('Next face',()=>play(p.id))}))}
+
+$('#nPeople').onclick=people;$('#nAdd').onclick=add;$('#nPlay').onclick=()=>play();people();
+</script></body></html>
