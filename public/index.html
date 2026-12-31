@@ -90,8 +90,46 @@ function review(p){tab('nAdd');el('h2',{textContent:'Are all three clear?'});
  button('Save person',async()=>{await save(p);person(p)});
  button('Retake',()=>capture(p),view,'alt')}
 
+function cartoon(p){
+ const s=el('section');el('h2',{textContent:'Cartoon me (free, no limit)'},s);
+ const move=el('select',{ariaLabel:'Cartoon action'},s);['Jumping','Running','Dancing','Waving'].forEach(a=>el('option',{textContent:a},move));
+ const adj=(t,min,max,value)=>{const l=el('label',{textContent:t},s);return el('input',{type:'range',min,max,value},l)};
+ const size=adj('Face size',20,80,45),x=adj('Face left or right',20,80,50),y=adj('Face up or down',20,80,45);
+ const c=el('canvas',{width:480,height:640},s);c.style.width='100%';const g=c.getContext('2d'),img=new Image();img.src=p.shots[0];
+ let start=performance.now(),busy=false;
+ const line=(a,col,w)=>{g.strokeStyle=col;g.lineWidth=w;g.lineCap=g.lineJoin='round';g.beginPath();a.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.stroke()};
+ function draw(now){if(!c.isConnected)return;const t=(now-start)/1000,m=move.value,w=t*7;
+  const up=m==='Jumping'?Math.abs(Math.sin(t*4))*150:m==='Running'?Math.abs(Math.sin(w))*20:0;
+  const dx=m==='Dancing'?Math.sin(t*4)*45:0,cx=240+dx,hip=450-up;
+  g.fillStyle='#bfe6ff';g.fillRect(0,0,480,640);g.fillStyle='#6cbf5f';g.fillRect(0,540,480,100);
+  g.fillStyle='#0003';g.beginPath();g.ellipse(cx,562,90-up/4,14,0,0,7);g.fill();
+  for(const d of [-1,1]){const k=m==='Running'?Math.sin(w+(d>0?Math.PI:0))*50:0,bend=m==='Jumping'?up/4:Math.abs(k)/2;
+   line([[cx+d*25,hip],[cx+d*35+k/2,hip+55-bend/2],[cx+d*35+k,hip+110-bend]],'#34495e',30);
+   let hand=[cx+d*120,hip-60+(m==='Running'?k:0)];
+   if(m==='Jumping')hand=[cx+d*120,hip-120-up*.7];
+   if(m==='Dancing')hand=[cx+d*120,hip-130+d*Math.sin(t*8)*70];
+   if(m==='Waving')hand=d>0?[cx+115+Math.sin(t*9)*35,hip-230]:[cx-90,hip-20];
+   line([[cx+d*45,hip-125],[cx+d*90,(hip-125+hand[1])/2],hand],'#e85d4a',26)}
+  line([[cx,hip-115],[cx,hip-10]],'#e85d4a',100);
+  if(img.width){const r=img.width*size.value/200,sx=img.width*x.value/100,sy=img.height*y.value/100;
+   g.save();g.translate(cx,hip-250);g.rotate(m==='Dancing'?Math.sin(t*4)*.2:0);g.beginPath();g.ellipse(0,0,80,100,0,0,7);g.clip();
+   g.drawImage(img,sx-r,sy-r*1.25,r*2,r*2.5,-80,-100,160,200);g.restore()}
+  g.fillStyle='#17324d';g.font='bold 22px system-ui';g.textAlign='center';g.fillText(p.name+' (cartoon)',240,610);
+  requestAnimationFrame(draw)}
+ requestAnimationFrame(draw);
+ const out=el('div',{},s);
+ const go=button('Make 15 second video',()=>{if(busy)return;
+  if(!c.captureStream||!window.MediaRecorder)return say('This browser cannot record. Try Chrome.');
+  busy=true;go.disabled=true;out.replaceChildren();say('Recording, keep this screen open');
+  const rec=new MediaRecorder(c.captureStream(30)),parts=[];rec.ondataavailable=e=>parts.push(e.data);
+  rec.onstop=()=>{const v=new Blob(parts,{type:rec.mimeType});busy=false;go.disabled=false;say('');
+   el('video',{src:url(v),controls:true,playsInline:true,loop:true},out);
+   el('a',{href:url(v),download:p.name+'-cartoon.'+(v.type.includes('mp4')?'mp4':'webm'),textContent:'Download video',className:'btn'},out)};
+  start=performance.now();rec.start();setTimeout(()=>rec.stop(),15000)},s)}
+
 function person(p){tab('nPeople');el('h2',{textContent:p.name+', '+p.rel});
  if(p.video){el('p',{textContent:'Real recording'});el('video',{src:url(p.video),controls:true,playsInline:true})}
+ cartoon(p);
  const m=el('section');el('h2',{textContent:'Create a video'},m);
  const sel=el('select',{ariaLabel:'Action'},m);ACTIONS.forEach(a=>el('option',{textContent:a},sel));
  const own=el('input',{maxLength:100,placeholder:'Or describe an action',ariaLabel:'Your own action'},m);
