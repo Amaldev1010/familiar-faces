@@ -26,11 +26,11 @@ async function make(photo, action) {
   try {
     const styles = ['facing the camera', 'smiling gently', 'looking warmly at the camera'];
     let list = '';
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 1; i++) {
       const { data } = await hf.predict('/generate_video', {
         input_image: handle_file(photo),
         prompt: `The person is ${action}, ${styles[i]}. Same face, realistic, face clearly visible, gentle movement.`,
-        steps: 4, duration_seconds: 5, randomize_seed: true
+        steps: 4, duration_seconds: 3, randomize_seed: true
       });
       const link = data[0]?.video?.url || data[0]?.url;
       const clip = await fetch(link);
